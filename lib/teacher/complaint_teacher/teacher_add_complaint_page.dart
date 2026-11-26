@@ -13,14 +13,25 @@ class TeacherAddComplaintPage extends StatefulWidget {
 class _TeacherAddComplaintPageState extends State<TeacherAddComplaintPage> {
   final _formKey = GlobalKey<FormState>();
 
-  // ================= CONTROLLERS =================
-
   final TextEditingController descriptionController = TextEditingController();
 
-  // ================= STUDENT =================
+  // ================= CLASS =================
+
+  List<Map<String, dynamic>> classList = [];
+  int? selectedClassId;
+  bool loadingClass = false;
+
+  // ================= SECTION =================
+
+  List<Map<String, dynamic>> sectionList = [];
+  int? selectedSectionId;
+  String? selectedSection;
+  bool loadingSection = false;
+
+  // ================= STUDENTS =================
+
   List<dynamic> students = [];
   int? selectedStudentId;
-
   bool isLoadingStudents = false;
 
   // ================= SUBMIT =================
@@ -30,7 +41,7 @@ class _TeacherAddComplaintPageState extends State<TeacherAddComplaintPage> {
   @override
   void initState() {
     super.initState();
-    fetchStudents();
+    fetchClasses();
   }
 
   @override
@@ -39,7 +50,81 @@ class _TeacherAddComplaintPageState extends State<TeacherAddComplaintPage> {
     super.dispose();
   }
 
+  // ================= FETCH CLASSES =================
+
+  Future<void> fetchClasses() async {
+    if (!mounted) return;
+
+    setState(() => loadingClass = true);
+
+    try {
+      final res = await ApiService.post(context, "/get_class");
+
+      if (res != null && res.statusCode == 200) {
+        final decoded = jsonDecode(res.body);
+
+        if (!mounted) return;
+
+        setState(() {
+          classList = List<Map<String, dynamic>>.from(decoded);
+        });
+      }
+    } catch (e) {
+      debugPrint("❌ FETCH CLASS ERROR: $e");
+    }
+
+    if (mounted) {
+      setState(() => loadingClass = false);
+    }
+  }
+
+  // ================= FETCH SECTIONS =================
+
+  Future<void> fetchSections(int classId) async {
+    if (!mounted) return;
+
+    setState(() {
+      loadingSection = true;
+      sectionList.clear();
+      selectedSection = null;
+      selectedSectionId = null;
+
+      students.clear();
+      selectedStudentId = null;
+    });
+
+    try {
+      final res = await ApiService.post(
+        context,
+        "/get_section",
+        body: {"ClassId": classId},
+      );
+
+      if (res != null && res.statusCode == 200) {
+        final decoded = jsonDecode(res.body);
+
+        if (!mounted) return;
+
+        setState(() {
+          sectionList = List<Map<String, dynamic>>.from(decoded);
+        });
+      }
+    } catch (e) {
+      debugPrint("❌ FETCH SECTION ERROR: $e");
+    }
+
+    if (mounted) {
+      setState(() => loadingSection = false);
+    }
+  }
+
+  // ================= FETCH STUDENTS =================
+
   Future<void> fetchStudents() async {
+    if (selectedClassId == null || selectedSectionId == null) {
+      return;
+    }
+
     if (!mounted) return;
 
     setState(() {
@@ -49,7 +134,11 @@ class _TeacherAddComplaintPageState extends State<TeacherAddComplaintPage> {
     });
 
     try {
-      final response = await ApiService.post(context, '/get_student');
+      final response = await ApiService.post(
+        context,
+        '/get_student',
+        body: {"class_id": selectedClassId, "section_id": selectedSectionId},
+      );
 
       if (response == null || !mounted) return;
 
@@ -64,7 +153,7 @@ class _TeacherAddComplaintPageState extends State<TeacherAddComplaintPage> {
           isLoadingStudents = false;
         });
 
-        debugPrint("📊 ALL STUDENT COUNT: ${students.length}");
+        debugPrint("📊 STUDENT COUNT: ${students.length}");
       } else {
         setState(() {
           students = [];
@@ -74,18 +163,19 @@ class _TeacherAddComplaintPageState extends State<TeacherAddComplaintPage> {
         _showSnackBar("Failed to load students");
       }
     } catch (e) {
-      debugPrint("❌ fetchStudents ERROR: $e");
+      debugPrint("❌ FETCH STUDENT ERROR: $e");
 
       if (!mounted) return;
 
       setState(() {
-        students = [];
+        students.clear();
         isLoadingStudents = false;
       });
 
       _showSnackBar("Error loading students");
     }
   }
+  // ================= SUBMIT COMPLAINT =================
 
   Future<void> submitComplaint() async {
     if (!_formKey.currentState!.validate()) return;
@@ -96,8 +186,6 @@ class _TeacherAddComplaintPageState extends State<TeacherAddComplaintPage> {
     }
 
     setState(() => isSubmitting = true);
-
-    debugPrint("🟡 submitComplaint START");
 
     try {
       final response = await ApiService.post(
@@ -116,8 +204,8 @@ class _TeacherAddComplaintPageState extends State<TeacherAddComplaintPage> {
         return;
       }
 
-      debugPrint("🟢 STATUS CODE: ${response.statusCode}");
-      debugPrint("📦 RAW BODY: ${response.body}");
+      debugPrint("🟢 STATUS: ${response.statusCode}");
+      debugPrint("📦 BODY: ${response.body}");
 
       final decoded = jsonDecode(response.body);
 
@@ -133,7 +221,7 @@ class _TeacherAddComplaintPageState extends State<TeacherAddComplaintPage> {
         _showSnackBar(decoded['message'] ?? "Submission failed");
       }
     } catch (e) {
-      debugPrint("❌ submitComplaint ERROR: $e");
+      debugPrint("❌ SUBMIT ERROR: $e");
 
       if (!mounted) return;
 
@@ -141,9 +229,9 @@ class _TeacherAddComplaintPageState extends State<TeacherAddComplaintPage> {
 
       _showSnackBar("Something went wrong");
     }
-
-    debugPrint("🔚 submitComplaint END");
   }
+
+  // ================= SNACKBAR =================
 
   void _showSnackBar(String msg) {
     if (!mounted) return;
@@ -151,9 +239,7 @@ class _TeacherAddComplaintPageState extends State<TeacherAddComplaintPage> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
-  // ============================================================
-  // UI
-  // ============================================================
+  // ================= UI =================
 
   @override
   Widget build(BuildContext context) {
@@ -176,15 +262,128 @@ class _TeacherAddComplaintPageState extends State<TeacherAddComplaintPage> {
           child: SingleChildScrollView(
             child: Column(
               children: [
-                // ==================================================
-                // STUDENT DROPDOWN
-                // ==================================================
+                // ================= CLASS DROPDOWN =================
+                Row(
+                  children: [
+                    Expanded(
+                      child: DropdownButtonFormField<int>(
+                        value: selectedClassId,
+                        isExpanded: true,
+
+                        decoration: InputDecoration(
+                          labelText: "Select Class",
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+
+                        hint: Text(
+                          loadingClass ? "Loading classes..." : "Select Class",
+                        ),
+
+                        items: classList.map((item) {
+                          final id = int.tryParse(item['id'].toString());
+
+                          return DropdownMenuItem<int>(
+                            value: id,
+                            child: Text(item['Class']?.toString() ?? ''),
+                          );
+                        }).toList(),
+
+                        onChanged: loadingClass
+                            ? null
+                            : (value) {
+                                if (value == null) return;
+
+                                setState(() {
+                                  selectedClassId = value;
+                                  sectionList.clear();
+                                  selectedSectionId = null;
+                                  students.clear();
+                                  selectedStudentId = null;
+                                });
+
+                                fetchSections(value);
+                              },
+
+                        validator: (value) {
+                          if (value == null) {
+                            return "Please select class";
+                          }
+                          return null;
+                        },
+                      ),
+                    ),
+
+                    const SizedBox(width: 10),
+
+                    // ================= SECTION DROPDOWN =================
+                    Expanded(
+                      child: DropdownButtonFormField<int>(
+                        value: selectedSectionId,
+                        isExpanded: true,
+
+                        decoration: InputDecoration(
+                          labelText: "Select Section",
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+
+                        hint: Text(
+                          selectedClassId == null
+                              ? "First select class"
+                              : loadingSection
+                              ? "Loading sections..."
+                              : "Select Section",
+                        ),
+
+                        items: sectionList.map((item) {
+                          final id = int.tryParse(item['id'].toString());
+
+                          return DropdownMenuItem<int>(
+                            value: id,
+                            child: Text(item['SectionName']?.toString() ?? ''),
+                          );
+                        }).toList(),
+
+                        onChanged: selectedClassId == null || loadingSection
+                            ? null
+                            : (value) {
+                                if (value == null) return;
+
+                                setState(() {
+                                  selectedSectionId = value;
+                                  students.clear();
+                                  selectedStudentId = null;
+                                });
+
+                                fetchStudents();
+                              },
+
+                        validator: (value) {
+                          if (value == null) {
+                            return "Please select section";
+                          }
+                          return null;
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+
+                // ================= STUDENT DROPDOWN =================
                 DropdownButtonFormField<int>(
                   value: selectedStudentId,
                   isExpanded: true,
 
                   hint: Text(
-                    isLoadingStudents
+                    selectedClassId == null
+                        ? "Select class first"
+                        : selectedSectionId == null
+                        ? "Select section first"
+                        : isLoadingStudents
                         ? "Loading students..."
                         : students.isEmpty
                         ? "No students found"
@@ -196,33 +395,32 @@ class _TeacherAddComplaintPageState extends State<TeacherAddComplaintPage> {
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(10),
                     ),
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 14,
-                    ),
                   ),
 
-                  items: students.map<DropdownMenuItem<int>>((student) {
-                    final studentId = student['id'] is int
-                        ? student['id']
-                        : int.tryParse(student['id'].toString());
+                  items: students
+                      .map<DropdownMenuItem<int>>((student) {
+                        final studentId = int.tryParse(
+                          student['id'].toString(),
+                        );
 
-                    final displayName =
-                        "${student['StudentName'] ?? ''} "
-                        "S/D/O "
-                        "${student['FatherName'] ?? ''}";
+                        final displayName =
+                            "${student['StudentName'] ?? ''} "
+                            "S/D/O "
+                            "${student['FatherName'] ?? ''}";
 
-                    return DropdownMenuItem<int>(
-                      value: studentId,
-                      child: Text(
-                        displayName,
-                        overflow: TextOverflow.ellipsis,
-                        maxLines: 1,
-                      ),
-                    );
-                  }).toList(),
+                        return DropdownMenuItem<int>(
+                          value: studentId,
+                          child: Text(
+                            displayName,
+                            overflow: TextOverflow.ellipsis,
+                            maxLines: 1,
+                          ),
+                        );
+                      })
+                      .where((item) => item.value != null)
+                      .toList(),
 
-                  onChanged: isLoadingStudents
+                  onChanged: isLoadingStudents || students.isEmpty
                       ? null
                       : (value) {
                           setState(() {
@@ -240,19 +438,14 @@ class _TeacherAddComplaintPageState extends State<TeacherAddComplaintPage> {
 
                 const SizedBox(height: 16),
 
-                // ==================================================
-                // COMPLAINT DESCRIPTION
-                // ==================================================
+                // ================= DESCRIPTION =================
                 TextFormField(
                   controller: descriptionController,
-
                   maxLines: 4,
 
                   decoration: InputDecoration(
                     labelText: "Complaint Description",
-
                     alignLabelWithHint: true,
-
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(10),
                     ),
@@ -262,16 +455,13 @@ class _TeacherAddComplaintPageState extends State<TeacherAddComplaintPage> {
                     if (value == null || value.trim().isEmpty) {
                       return "Please enter complaint description";
                     }
-
                     return null;
                   },
                 ),
 
                 const SizedBox(height: 24),
 
-                // ==================================================
-                // SUBMIT BUTTON
-                // ==================================================
+                // ================= SUBMIT =================
                 SizedBox(
                   width: double.infinity,
 
@@ -282,7 +472,6 @@ class _TeacherAddComplaintPageState extends State<TeacherAddComplaintPage> {
                         ? const SizedBox(
                             width: 20,
                             height: 20,
-
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
                               color: Colors.white,
@@ -294,14 +483,11 @@ class _TeacherAddComplaintPageState extends State<TeacherAddComplaintPage> {
 
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.primary,
-
                       foregroundColor: Colors.white,
-
                       padding: const EdgeInsets.symmetric(
                         horizontal: 24,
                         vertical: 14,
                       ),
-
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(10),
                       ),

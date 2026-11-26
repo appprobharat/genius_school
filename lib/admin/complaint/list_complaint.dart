@@ -38,7 +38,7 @@ class _AdminComplaintListState extends State<AdminComplaintList> {
   }
 
   String _formatDisplayDate(String date) {
-    final parts = date.split("-"); // yyyy-MM-dd
+    final parts = date.split("-"); 
     if (parts.length == 3) {
       return "${parts[2]}-${parts[1]}-${parts[0]}";
     }

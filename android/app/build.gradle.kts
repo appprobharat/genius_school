@@ -18,7 +18,7 @@ android {
         applicationId = "com.geniuspublicschool.apppro"
         minSdk = flutter.minSdkVersion
         targetSdk = 36
-        versionCode = 8
+        versionCode = 10
         versionName = "2.0.0"
     }
 
